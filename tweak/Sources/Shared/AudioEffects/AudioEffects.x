@@ -87,20 +87,8 @@ static _Atomic(SGAudioOutputReader) sg_reader, sg_lyricsTap;
 static os_unfair_lock sg_readerLock = OS_UNFAIR_LOCK_INIT;
 static float sg_mono[kScratchFrames];
 
-static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data);
-
-static void setReader(_Atomic(SGAudioOutputReader) *slot, SGAudioOutputReader reader) {
-    os_unfair_lock_lock(&sg_readerLock);
-    atomic_store_explicit(slot, reader, memory_order_release);
-    SGPlayerSetOutputReader(atomic_load(&sg_reader) || atomic_load(&sg_lyricsTap) ? readOutput : NULL);
-    os_unfair_lock_unlock(&sg_readerLock);
-}
-
-void SGAudioSetOutputReader(SGAudioOutputReader reader) { setReader(&sg_reader, reader); }
-void SGAudioSetLyricsTap(SGAudioOutputReader reader) { setReader(&sg_lyricsTap, reader); }
-
-// The buffer, as the effects left it, mixed to mono for the reader: its first two channels, or its one.
-static void readOut(SGAudioOutputReader reader, SGAudioOutputReader tap, AudioUnitRenderActionFlags flags, UInt32 frames, const AudioBufferList *data) {
+static void readOut(SGAudioOutputReader reader, AudioUnitRenderActionFlags flags, UInt32 frames, const AudioBufferList *data) {
+    if (!reader) return;
     uint64_t layout = atomic_load_explicit(&sg_layout, memory_order_relaxed);
     UInt32 formatFlags = (UInt32)layout, channels = (UInt32)(layout >> 32) & 0xffff, bytes = (UInt32)(layout >> 48);
     BOOL isFloat = (formatFlags & kAudioFormatFlagIsFloat) != 0, split = (formatFlags & kAudioFormatFlagIsNonInterleaved) != 0;
@@ -116,14 +104,34 @@ static void readOut(SGAudioOutputReader reader, SGAudioOutputReader tap, AudioUn
             UInt32 at = (done + i) * stride;
             sg_mono[i] = silent ? 0 : 0.5f * (SGPCMReadSample(first, at, bytes, isFloat, fraction) + SGPCMReadSample(second, at + secondOffset, bytes, isFloat, fraction));
         }
-        if (reader) reader(sg_mono, count, rate);
-        if (tap && !silent) tap(sg_mono, count, rate);
+        reader(sg_mono, count, rate);
         done += count;
     }
 }
 
-// Shared/Player admits these callbacks, with its always-run per-output control
-// between the effects and the reader. Refusal bypasses effects, never attenuation.
+static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    readOut(atomic_load_explicit(&sg_reader, memory_order_acquire), *flags, frames, data);
+}
+
+static void readLyrics(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
+    if (*flags & kAudioUnitRenderAction_OutputIsSilence) return;
+    readOut(atomic_load_explicit(&sg_lyricsTap, memory_order_acquire), *flags, frames, data);
+}
+
+void SGAudioSetOutputReader(SGAudioOutputReader reader) {
+    os_unfair_lock_lock(&sg_readerLock);
+    atomic_store_explicit(&sg_reader, reader, memory_order_release);
+    SGPlayerSetOutputReader(reader ? readOutput : NULL);
+    os_unfair_lock_unlock(&sg_readerLock);
+}
+
+void SGAudioSetLyricsTap(SGAudioOutputReader reader) {
+    os_unfair_lock_lock(&sg_readerLock);
+    atomic_store_explicit(&sg_lyricsTap, reader, memory_order_release);
+    SGPlayerSetRawOutputReader(reader ? readLyrics : NULL);
+    os_unfair_lock_unlock(&sg_readerLock);
+}
+
 static uint64_t sg_processedAt;
 
 BOOL SGAudioMusicAlone(uint64_t hostTime, float *mono, uint32_t frames) {
@@ -147,12 +155,6 @@ static BOOL renderEffects(float *left, float *right, UInt32 frames, double rate,
         }
     }
     return NO;
-}
-
-static void readOutput(AudioUnitRenderActionFlags *flags, UInt32 frames, AudioBufferList *data) {
-    SGAudioOutputReader reader = atomic_load_explicit(&sg_reader, memory_order_acquire);
-    SGAudioOutputReader tap = atomic_load_explicit(&sg_lyricsTap, memory_order_acquire);
-    if (reader || tap) readOut(reader, tap, *flags, frames, data);
 }
 
 #pragma mark - Spotify's audio thread
