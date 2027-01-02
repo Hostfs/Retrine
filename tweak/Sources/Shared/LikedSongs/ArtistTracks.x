@@ -51,6 +51,7 @@ typedef id<SGArtistCancellation> (^SGArtistSubscription)(SGTracksUpdate, SGArtis
 
 static Class responseClass, metadataClass;
 static Protocol *albumFields, *pageFields, *urlField, *artistsField, *offlineField, *nameField, *albumNameField;
+static Protocol *discNumberField, *trackNumberField;
 static char profileKey, pendingPagesKey, feedsKey;
 static NSHashTable *activePages;
 static enum { ArtistOnly, LibraryStream, LibraryFetch } libraryMode;
@@ -89,6 +90,8 @@ static NSArray<Protocol *> *trackPolicy(NSArray<Protocol *> *fields) {
     if ([fields containsObject:pageFields]) {
         appendField(policy, nameField);
         appendField(policy, albumNameField);
+        if (discNumberField) appendField(policy, discNumberField);
+        if (trackNumberField) appendField(policy, trackNumberField);
     }
     return policy.array;
 }
@@ -231,6 +234,8 @@ static SGArtistScope *takePage(id loader, NSString *uri) {
 static BOOL supportsLocalPolicy(id item, NSArray<Protocol *> *policy) {
     Class cls = object_getClass(item);
     for (Protocol *field in policy) {
+        // Sort-only getters are optional on local rows, not part of the page contract.
+        if (field == discNumberField || field == trackNumberField) continue;
         unsigned count = 0;
         struct objc_method_description *methods = protocol_copyMethodDescriptionList(field, YES, YES, &count);
         BOOL valid = YES;
@@ -476,10 +481,14 @@ static BOOL supportsLocalPolicy(id item, NSArray<Protocol *> *policy) {
 }
 @end
 
+static BOOL artistPagePolicy(NSArray *fields) {
+    return fields.count == 1 && fields.firstObject == pageFields;
+}
+
 static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader, NSURL *artist, NSArray *fields,
         id<SGArtistFetchOptions> options, SGTracksUpdate completion, SGArtistError error,
         SGArtistSubscription subscribe) {
-    BOOL page = fields.count == 1 && fields.firstObject == pageFields;
+    BOOL page = artistPagePolicy(fields);
     BOOL profile = libraryMode != ArtistOnly && fields.count == 2 && [fields containsObject:urlField] && [fields containsObject:offlineField];
     if (!artist || (!page && !profile)) return subscribe(completion, error);
     SGArtistScope *scope = [SGArtistScope new];
@@ -494,8 +503,7 @@ static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader,
         return [SGArtistFeed subscribe:scope loader:loader policy:trackPolicy(fields) options:options
                                  watch:libraryMode == LibraryFetch ? subscribe : NULL];
     }
-    // The native artist policy already includes title, album, credits and playback fields.
-    // Its membership and counts belong to the host, not the library-wide credit filter.
+    // Native artist membership and counts belong to the host, not the library-wide credit filter.
     SGArtistToken *token = [SGArtistToken new];
     scope.tracksToken = token;
     __block id<SGArtistCancellation> native;
@@ -537,7 +545,8 @@ static id<SGArtistCancellation> subscribeArtistTracks(id<SGArtistLoader> loader,
                                options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)completion onError:(SGArtistError)error {
     return subscribeArtistTracks((id)self, artist, fields, options, completion, error,
         ^id<SGArtistCancellation>(SGTracksUpdate update, SGArtistError failed) {
-            return %orig(artist, fields, options, update, failed);
+            NSArray *policy = libraryMode == ArtistOnly && artist && artistPagePolicy(fields) ? trackPolicy(fields) : fields;
+            return %orig(artist, policy, options, update, failed);
         });
 }
 
@@ -735,6 +744,8 @@ static BOOL playArtist(UITableView *table, NSURL *selected) {
     offlineField = objc_getProtocol("_TtP24Collection_DataLoaderAPI38SPTCollectionPlatformTrackOfflineState_");
     nameField = objc_getProtocol("_TtP24Collection_DataLoaderAPI30SPTCollectionPlatformFieldName_");
     albumNameField = objc_getProtocol("_TtP24Collection_DataLoaderAPI35SPTCollectionPlatformTrackAlbumName_");
+    discNumberField = objc_getProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_");
+    trackNumberField = objc_getProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_");
     Class loader = NSClassFromString(@"_TtC25Collection_DataLoaderImpl29CollectionEsperantoDataLoader");
     Protocol *requestToken = objc_getProtocol("SPTCollectionPlatformDataLoaderRequestToken");
     if (!configureArtistLoader(loader, requestToken)) {

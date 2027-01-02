@@ -168,6 +168,22 @@ static void expect(BOOL condition, NSString *reason) {
 @implementation Track
 @end
 
+@interface NumberedTrack : Track
+@property (nonatomic) NSUInteger discNumber, trackNumber;
+@end
+@implementation NumberedTrack
+@synthesize discNumber = _discNumber, trackNumber = _trackNumber;
+@end
+
+static NumberedTrack *albumTrack(NSString *albumURI, NSUInteger disc, NSUInteger number) {
+    NumberedTrack *track = [NumberedTrack new];
+    track.albumName = @"Live";
+    track.albumURL = [NSURL URLWithString:albumURI];
+    track.discNumber = disc;
+    track.trackNumber = number;
+    return track;
+}
+
 static Track *song(NSString *uri, NSString *name, NSString *artist, NSString *album) {
     Track *item = [Track new], *credit = [Track new];
     item.URL = [NSURL URLWithString:uri];
@@ -194,6 +210,16 @@ static void checkList(void) {
     expect([list.displayed isEqual:@[a, b, c, d]], @"artist order");
     list.order = SGArtistAlbum;
     expect([list.displayed isEqual:@[c, a, b, d]], @"album order and stable tie");
+    NSString *first = @"spotify:album:a", *second = @"spotify:album:b";
+    Track *ten = albumTrack(first, 1, 10), *two = albumTrack(first, 1, 2), *discTwo = albumTrack(first, 2, 1);
+    Track *other = albumTrack(second, 1, 1), *last = albumTrack(second, 1, 3);
+    Track *zero = albumTrack(first, 0, 0);
+    Track *local = song(@"spotify:local:Lead:Live:Song:100", @"Song", @"Lead", @"Live");
+    local.albumURL = ten.albumURL;
+    NSArray *mixed = @[last, local, discTwo, other, ten, zero, two];
+    expect([[SGArtistList displayedFrom:mixed query:nil order:SGArtistAlbum]
+        isEqual:@[two, ten, discTwo, local, zero, other, last]],
+        @"same-name releases stay separate, disc then numeric track, unnumbered rows stable last");
     list.query = @"  한글\n";
     expect([list.displayed isEqual:@[a]], @"NFC query on decomposed Hangul guest");
     list.query = @"CAFE";
@@ -1096,6 +1122,12 @@ static NSUInteger libraryURLsOnMain, libraryCreditReads;
 @implementation _TtC25Collection_DataLoaderImpl42CollectionDataLoaderArtistMetadataResponse
 @end
 
+static void expectPositionFields(NSArray *fields) {
+    expect([fields containsObject:objc_getProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_")] &&
+           [fields containsObject:objc_getProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_")],
+           @"artist page requests both album position fields");
+}
+
 __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsperantoDataLoader")))
 @interface ArtistLoader : NSObject <SGArtistLoader, SGArtistCancellation, SGArtistFetchOptions>
 @property (nonatomic) NSTimeInterval minimumUpdateInterval;
@@ -1114,11 +1146,18 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
     };
     for (size_t i = 0; i < sizeof(names) / sizeof(*names); i++)
         objc_registerProtocol(objc_allocateProtocol(names[i]));
+    Protocol *disc = objc_allocateProtocol("_TtP24Collection_DataLoaderAPI31SPTCollectionPlatformDiscNumber_");
+    protocol_addMethodDescription(disc, @selector(discNumber), "Q16@0:8", YES, YES);
+    objc_registerProtocol(disc);
+    Protocol *number = objc_allocateProtocol("_TtP24Collection_DataLoaderAPI32SPTCollectionPlatformTrackNumber_");
+    protocol_addMethodDescription(number, @selector(trackNumber), "Q16@0:8", YES, YES);
+    objc_registerProtocol(number);
     if (!getenv("ARTIST_MISSING_TOKEN"))
         objc_registerProtocol(objc_allocateProtocol("SPTCollectionPlatformDataLoaderRequestToken"));
 }
 - (id)subscribeArtistTracksForArtistURL:(NSURL *)artist withPolicyProtocols:(NSArray *)fields
     options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    if (self.class == ArtistLoader.class && !getenv("ARTIST_MISSING_TOKEN")) expectPositionFields(fields);
     self.update = update;
     return self;
 }
@@ -1140,6 +1179,7 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
 @implementation FetchLoader
 - (void)fetchAllTracksWithPolicyProtocols:(NSArray *)fields options:(id<SGArtistFetchOptions>)options
     replyOnMainThread:(BOOL)main completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    expectPositionFields(fields);
     expect(!main && options != self && options.minimumUpdateInterval == self.minimumUpdateInterval &&
            [fields containsObject:artistsField] && [fields containsObject:urlField] &&
            [fields containsObject:nameField] && [fields containsObject:albumNameField], @"unfiltered library requests credits and searchable fields");
@@ -1153,6 +1193,7 @@ __attribute__((objc_runtime_name("_TtC25Collection_DataLoaderImpl29CollectionEsp
 @implementation LibraryLoader
 - (id<SGArtistCancellation>)subscribeAllTracksWithPolicyProtocols:(NSArray *)fields
     options:(id<SGArtistFetchOptions>)options completion:(SGTracksUpdate)update onError:(SGArtistError)error {
+    if ([fields containsObject:pageFields]) expectPositionFields(fields);
     self.update = update;
     return self;
 }
