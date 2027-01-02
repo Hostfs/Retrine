@@ -289,6 +289,7 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 @implementation _TtC20NowPlaying_ModesImpl20FloatingElementsUnit @end
 
 @interface SGRMenuSession : NSObject
+@property (nonatomic, weak) UIButton *anchor;
 @property (nonatomic, copy) NSString *song, *kind;
 @property (nonatomic, copy) NSString *pageLayoutKey;
 @property (nonatomic, copy) NSString *pageURI;
@@ -298,6 +299,8 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 @property (nonatomic, weak) UIViewController *presented;
 - (void)present;
 - (void)shown;
+- (void)openingWithAnimator:(id<UIContextMenuInteractionAnimating>)animator;
+- (void)refreshPlayerMenu;
 - (void)requestSheet;
 - (UIDeferredMenuElement *)deferredRows;
 - (void)menuEnded;
@@ -350,6 +353,17 @@ NSArray<UIMenuElement *> *SGRAlbumCoverMenuItems(UIViewController *sheet) { retu
 
 @interface SGInjectedControl : UIControl @end
 @implementation SGInjectedControl @end
+
+@interface MenuOpening : NSObject
+@property (nonatomic, copy) dispatch_block_t finish;
+@property (nonatomic, weak) SGRMenuSession *session;
+@property (nonatomic, strong) UIMenu *menu, *visible;
+@end
+@implementation MenuOpening
+- (void)addCompletion:(dispatch_block_t)completion { self.finish = completion; }
+- (id)contextMenuInteraction { return self; }
+- (void)updateVisibleMenuWithBlock:(UIMenu *(^)(UIMenu *))replace { self.visible = replace(self.visible); }
+@end
 
 static UIAction *findAction(NSArray<UIMenuElement *> *elements, NSString *identifier) {
     for (UIMenuElement *el in elements) {
@@ -1262,6 +1276,7 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(queue && saved && ban && block && [saved.title isEqual:@"Change Where It's Saved"], @"saved track offers title, block and quick actions");
     __block NSArray *delivered;
     deferredProvider(session)(^(NSArray *rows) { delivered = rows; });
+    MenuOpening *openingAnimation = [MenuOpening new];
     save.selected = NO;
     SGRPlayerMenuWatch(nil);
     SGRPlayerMenuInTitleRow(title);
@@ -1269,6 +1284,11 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(front.session == session && session.spotify == header && [findAction([session menu].children, @"save").title isEqual:@"Change Where It's Saved"],
           @"layout keeps the requested header and the saved snapshot");
     SGRPlayerMenuWatch(header);
+    openingAnimation.menu = openingAnimation.visible = opening;
+    openingAnimation.session = session;
+    session.anchor = (id)openingAnimation;
+    [session openingWithAnimator:(id)openingAnimation];
+    [session shown];
     SGRSheetRow *credits = liveRow(@"Credits", @"39");
     SGRSheetRow *enqueue = liveRow(@"Add to queue", @"11");
     enqueue.path = [NSIndexPath indexPathForRow:0 inSection:0];
@@ -1277,7 +1297,11 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     [session matchQuick];
     [session storeRows];
     [session completeRowWaiters];
-    UIMenu *updated = [session visibleMenu:opening withRows:[session rowElements]];
+    [session refreshPlayerMenu];
+    check(!delivered && openingAnimation.visible == opening, @"Credits cannot replace the opening pull-down in flight");
+    openingAnimation.finish();
+    UIMenu *updated = openingAnimation.visible;
+    session.anchor = front;
     UIAction *liveQueue = findAction(updated.children, @"add to queue");
     check(findAction(delivered, @"spotify.id:39") && liveQueue.state == UIMenuElementStateOn &&
           (liveQueue.attributes & UIMenuElementAttributesDisabled) && [findAction(updated.children, @"save").title isEqual:@"Change Where It's Saved"],
@@ -1301,6 +1325,15 @@ static void checkPlayerRefresh(SGRMenuAnchor *front, UIView *title, UIControl *h
     check(session.pick != nil, @"current occurrence accepts a pending cached pick");
     dispatch_block_t pending = session.pick;
     session.pick = nil;
+    openingAnimation.menu = openingAnimation.visible = cached;
+    openingAnimation.session = session;
+    session.anchor = (id)openingAnimation;
+    [session shown];
+    [session setValue:@[@[credits, enqueue]] forKey:@"groups"];
+    [session matchQuick];
+    [session refreshPlayerMenu];
+    check(openingAnimation.visible == cached, @"identical live actions leave the stored pull-down in place");
+    session.anchor = front;
     gTrack.mockUID = @"two";
     invokeAction(findAction(cached.children, @"save"));
     invokeAction(findAction(cached.children, @"hide"));
