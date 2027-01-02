@@ -113,5 +113,7 @@ UIViewController *SGLicensesPage(void) {
                                             @"https://huggingface.co/My-Name-Is-Jeff/vitrine-sing.\n\n"
                                             @"Copyright (c) 2024 starrytong\n\n" stringByAppendingString:kMIT]),
         SGSection(nil, @[six]),
+        SGSection(nil, @[SGLinkRow(@"Meta omniASR-CTC-300M v2", @"Apache-2.0 · Retrine/retrine-models",
+                                  @"https://huggingface.co/Retrine/retrine-models/tree/main/LyricsTiming")]),
     ] footer:nil];
 }

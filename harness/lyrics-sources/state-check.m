@@ -216,6 +216,8 @@ static id sg_pendingPreview;
 static void forgetPreview(void) { sg_pendingPreview = nil; }
 static void answerPreview(void) {}
 BOOL SGRPlayerLyricsAvailable(void) { return SGKaraokeLinesForTrack(SGKaraokePlayingTrack()) != nil; }
+void SGLyricsTimingPlaying(NSString *track) {}
+NSArray *SGLyricsTimingDisplay(NSString *track, NSArray *source, BOOL pinned) { return source; }
 BOOL SGRPlayerLyricsOpen(void) { return sg_open && !sg_queuePage; }
 BOOL SGRPlayerLandscapeCovers(UIWindow *window) { return NO; }
 BOOL SGVitrineDJPlays(void) { return NO; }

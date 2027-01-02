@@ -398,6 +398,7 @@ NSNotificationName const SGLyricsWritersDidChangeNotification = @"harness.lyrics
 NSString *SGLyricsSongName(NSString *trackID) { return @"Song"; }
 NSNumber *SGLyricsPinnedID(NSString *trackID) { return nil; }
 void SGRShowLyricsSync(NSString *trackID) {}
+NSArray<UIAction *> *SGRLyricsTimingActions(NSString *trackID) { return @[]; }
 void SGRShowLyricsSearch(NSString *trackID) {}
 NSString *SGRLyricsSyncSummary(NSString *trackID) { return nil; }
 void SGLyricsReload(NSString *trackID) {}

@@ -513,6 +513,20 @@
 
 "local.release.written" = "Written by";
 
+"lyrics.ai.auto" = "Sync untimed lyrics automatically";
+"lyrics.ai.cancel" = "Cancel AI Sync";
+"lyrics.ai.capture" = "Capturing audio… Play the full song at normal speed.";
+"lyrics.ai.clear" = "Clear AI sync cache";
+"lyrics.ai.download" = "Download the %@ model from Hugging Face? Audio stays on this device.";
+"lyrics.ai.downloading" = "Downloading model…";
+"lyrics.ai.note" = "Uses the downloaded model. For streaming tracks, play the full song at normal speed.";
+"lyrics.ai.remove" = "Remove AI Sync";
+"lyrics.ai.remove_model" = "Remove sync model";
+"lyrics.ai.requires" = "Requires iOS 17 or later.";
+"lyrics.ai.stage" = "Syncing · Stage %ld of 5";
+"lyrics.ai.start" = "Sync Lyrics with AI";
+"lyrics.ai.title" = "AI lyrics sync";
+
 "menu.album" = "Album menu";
 
 "menu.album_discover_hint" = "Open the ⋯ menu on an album to list its Spotify options here.";

@@ -337,6 +337,7 @@ NSArray<SGKaraokeLine *> *SGKaraokeLinesForTrack(NSString *trackID) { return sg_
 void SGKaraokeKeepLines(NSString *trackID, NSArray<SGKaraokeLine *> *lines) { sg_lines = lines; }
 void SGKaraokeRequestLyrics(NSString *trackID) {}
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.karaokeLinesKept";
+#import "../lyrics/timing-stubs.inc"
 static BOOL sg_looking;   // the `late` scenario: the lines are still being looked for
 static BOOL sg_lookupFailed;
 void SGRHarnessLooking(BOOL looking) { sg_looking = looking; }

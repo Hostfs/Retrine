@@ -31,6 +31,7 @@
 #import "Shared/Player/AudioQuality.h"
 #import "Shared/Player/SpeedPitch.h"
 #import "Shared/Sing/Sing.h"
+#import "Shared/LyricsTiming/SGLyricsTiming.h"
 #import "Shared/SongStats/SongStats.h"
 #import "Native/Appearance/Appearance.h"
 #import "Core/SGVisualMode.h"
@@ -363,6 +364,7 @@ static UIViewController *lyricsPage(void) {
         [sections addObject:SGSection(SGL(@"settings.lyrics.display.header", @"Display"), @[SGGlassLyricsRow()])];
     }
     [sections addObject:timing];
+    [sections addObject:SGLyricsTimingSection()];
     SGModRow *translation = named(SGPageRow(SGL(@"settings.lyrics.translation_ai.title", @"Translation & AI"),
         ^UIViewController *{ return translationPage(redesigned); }), @"lyrics.translation");
     translation.value = SGLyricsTranslationLanguageRow().value;

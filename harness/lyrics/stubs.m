@@ -239,6 +239,7 @@ BOOL SGKaraokeLooking(NSString *trackID) { return SGHarnessLooking; }
 void SGLyricsRetry(NSString *trackID) { if (SGHarnessRetryLyrics) SGHarnessRetryLyrics(trackID); }
 
 NSNotificationName const SGKaraokeLinesKeptNotification = @"harness.kept";
+#import "timing-stubs.inc"
 @interface SGHarnessPlayback : NSObject
 @property(nonatomic) BOOL isPaused;
 @property(nonatomic) double positionAsOfTimestamp;
@@ -355,6 +356,7 @@ NSNotificationName const SGLyricsPinDidChangeNotification = @"spotifyglass.lyric
 NSNumber *SGLyricsPinnedID(NSString *trackID) { return nil; }
 #ifndef SG_HARNESS_LYRICS_TOOLS
 void SGRShowLyricsSync(NSString *trackID) { NSLog(@"harness: Sync for %@", trackID); }
+NSArray<UIAction *> *SGRLyricsTimingActions(NSString *trackID) { return @[]; }
 NSString *SGRLyricsSyncSummary(NSString *trackID) { return nil; }
 void SGRShowLyricsSearch(NSString *trackID) { NSLog(@"harness: Search LRCLIB for %@", trackID); }
 #endif
